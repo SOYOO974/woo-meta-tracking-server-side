@@ -4,7 +4,7 @@ Tags: woocommerce, meta, facebook, pixel, capi, server-side, tracking, conversio
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 2.3.2
+Stable tag: 2.3.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -28,6 +28,11 @@ Ce plugin transforme le suivi e-commerce WooCommerce pour Meta en une architectu
 3. Rendez-vous dans **WooCommerce > Meta Tracking** pour renseigner votre Pixel ID et votre Jeton d'accès CAPI.
 
 == Changelog ==
+
+= 2.3.3 =
+* **Garde-fou anti-scrapers CAPI `AddToCart` sur requêtes HTTP `GET` directes (`?add-to-cart=`)** : tout ajout au panier déclenché via HTTP `GET` direct est désormais bloqué côté CAPI s'il ne présente pas à la fois un `Referer` interne valide (même domaine que `home_url()` / `site_url()`, extensible via `wfbt_internal_referer_hosts`), une métadonnée `Sec-Fetch-Site` cohérente (rejet de `none` et `cross-site` utilisés par `page.goto()` headless) et le cookie technique d'exécution JS `wfbt_js=1` (empêchant un crawler HTTP sans JS de réutiliser un `_fbp` généré côté serveur). Les ajouts `POST` (formulaires produits, `wc-ajax=add_to_cart`, Store API) et les clics humains internes ne sont pas impactés. Filtre d'extension `wfbt_direct_get_add_to_cart_capi_block_reason`.
+* **Détection étendue des bots, scrapers & navigateurs headless (`is_bot_request`)** : rejet des requêtes `HEAD`/`OPTIONS` et `prefetch`/`preview`, des User-Agents vides/courts (`< 24` car.), des templates `Mozilla/4.0`, des scrapers déguisés `Mozilla/5.0 (compatible; ...)` sans moteur de rendu (`AppleWebKit`/`Gecko`/`Trident`/`Presto`), des outils d'automatisation/scraping (`Playwright`, `Puppeteer`, `Selenium`, `WebDriver`, `Cypress`, `Electron/`, `Apify`, `Scrapfly`, `DataForSEO`, `Screaming Frog`, `WhatsApp/` preview, `CFNetwork/`, `Dalvik/`...) et des fuites Client Hints `Sec-CH-UA: "HeadlessChrome"`, tout en préservant 100 % des navigateurs mobiles et in-app (`Instagram`, `FB_IAB`/`FBAN`, `Pinterest`, `TikTok`, `LinkedInApp`).
+* **Isolation `data-nowprocket` du cookie technique `wfbt_js=1`** : le drapeau JS léger est placé dans sa propre balise `<script data-nowprocket data-no-optimize="1" data-cfasync="false">` en amont du Pixel principal afin que WP Rocket (*Delay JS*) ne le diffère jamais.
 
 = 2.3.2 =
 * **Protection stricte contre le préfixe de cookie de consentement vide (`wfbt_concord_cookie_name`)** : lorsqu'une chaîne vide `""` était enregistrée dans `wp_options` (sites utilisant la bannière native `woo_gads_consent`), `cName.indexOf("")` en JS et `stripos($cookie_name, "")` en PHP 8 matchaient 100 % des cookies du domaine, déclenchant à tort le Pixel sur tout cookie tiers valant `"true"` ou forçant `_wfbt_consent = 'denied'` sur tout cookie tiers valant `"false"`. Le plugin applique désormais un repli systématique vers `'concord'`, normalise l'option à l'enregistrement (`sanitize_concord_cookie_name`), protège le décodage URI et exclut explicitement les cookies techniques internes (`woo_gads_consent`, `wfbt_js`, `_fbp`, `_fbc`, `wfbt_fbc`, `wfbt_fbclid`) de la boucle Priorité 2.

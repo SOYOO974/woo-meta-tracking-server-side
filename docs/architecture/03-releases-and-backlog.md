@@ -4,10 +4,11 @@
 
 ---
 
-## 1. Suivi & Backlog (au 25/11/2026)
+## 1. Suivi & Backlog (au 23/12/2026)
 
 | Sujet | État | Action |
 | :--- | :--- | :--- |
+| Release v2.3.3 (Garde-fou anti-scrapers CAPI `AddToCart` sur `GET ?add-to-cart=` sans `Referer` interne valide / `Sec-Fetch-Site` / `wfbt_js`, détection bot/headless étendue + `Sec-CH-UA` + `HEAD`/prefetch, isolation `data-nowprocket` de `wfbt_js`) | Publiée le 23/12/2026 | Mise à jour en 1 clic via PUC sur `kidshow.fr` + purge cache, puis contrôle logs `wfbt-server-side` et ratio ATC/IC sur 7 jours ; ajouter `Disallow: /*add-to-cart=*` dans `robots.txt` de `kidshow.fr` en défense complémentaire |
 | Modularisation de `AGENTS.md` (`<= 14 Ko` en pyramide inversée) et déport sans perte dans `docs/architecture/*.md` (`<= 40 Ko/fichier`) | Publiée le 25/11/2026 | Maintenir `AGENTS.md <= 14 000` octets et consigner tout nouveau retour d'expérience détaillé dans `docs/architecture/` |
 | Release v2.3.2 (Protection stricte contre le préfixe `wfbt_concord_cookie_name` vide en JS/PHP 8 + exclusion cookies internes + normalisation téléphonique E.164 ARCEP Océan Indien / DOM / Métropole et rejet `''` des numéros invalides/`08`) | Publiée le 24/11/2026 | Mise à jour en 1 clic sur `jardin-naturel.re` + déploiement progressif via PUC sur l'ensemble du parc SOYOO |
 | Release v2.3.1 (`Meta_Api::get_customer_type()` aligné sur `wc_get_is_paid_statuses()` pour les statuts logistiques post-paiement type `conforama.re` : `ready-for-pickup`, `in-transit`, `shipped`) | Publiée le 17/11/2026 | Mettre à jour via PUC sur `conforama.re` et les sites à statuts logistiques personnalisés + purger les caches |

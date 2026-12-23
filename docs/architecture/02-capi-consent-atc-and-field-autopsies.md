@@ -1,4 +1,4 @@
-# Décisions Architecturales, Pièges Résolus & Autopsies Terrain (§A à §O)
+# Décisions Architecturales, Pièges Résolus & Autopsies Terrain (§A à §P)
 
 > Référence détaillée rattachée à [`AGENTS.md`](../../AGENTS.md). Conserve sans aucune perte l'intégralité des décisions d'ingénierie, des garde-fous CAPI/RGPD/HPOS/ARCEP et des retours d'expérience clients (`comptoirdecambaie.re`, `kidshow.fr`, `jardin-naturel.re`, `conforama.re`).
 
@@ -183,3 +183,22 @@ Constat `jardin-naturel.re` (nov. 2026) :
    - **Correctif** : `Public_Handler::get_concord_cookie_prefix()` et `Admin_Settings::sanitize_concord_cookie_name()` imposent un repli sur `'concord'` dès que la valeur nettoyée est vide, protègent `decodeURIComponent` contre les séquences URI malformées, coupent uniquement sur le premier `=` et excluent explicitement les cookies techniques internes (`woo_gads_consent`, `wfbt_js`, `_fbp`, `_fbc`, `wfbt_fbc`, `wfbt_fbclid`) en Priorité 2.
 2. **Couverture ARCEP complète dans `Meta_Api::format_phone_e164()`** :
    - Ajout de `0263` (fixe Réunion), `0639`/`0269` (Mayotte), des DOM (`590`, `594`, `596`), gestion de `+33(0)`/`+262(0)` et des espaces insécables/bidi UTF-8, conservation des mobiles métropolitains `0[67]` sur adresse `RE`/`YT`, exclusion des `08` et retour strict `''` sur tout numéro invalide.
+
+## P. Garde-Fou Anti-Scrapers CAPI AddToCart sur GET Direct (`?add-to-cart=`) & Headless (v2.3.3)
+
+Constat `kidshow.fr` (déc. 2026) : **35 146 événements `AddToCart`** sur 30 jours, polluant gravement les audiences de reciblage Meta 30 j, alimentés par des vagues de scrapers requêtant directement `GET /?add-to-cart=<ID>` malgré les filtres `v2.2.1`.
+
+### 4 Vecteurs de Contournement Identifiés :
+1. **Requêtes `GET /?add-to-cart=ID` directes sans navigation interne réelle** : scrapers/crawlers itérant les URLs d'ajout découvertes dans les grilles/carrousels sans `Referer` interne (ou avec `Referer` forgé mais `Sec-Fetch-Site: none` sur `page.goto()` headless).
+2. **Réutilisation d'un `_fbp` généré côté serveur sans JS (`wfbt_js` absent)** : un crawler HTTP pur (type Scrapy `CookiesMiddleware` + `RefererMiddleware` avec UA Chrome usurpé) pouvait obtenir un cookie `_fbp` en visitant `/commande/` (`extract_request_user_data(true)`), satisfaisant ensuite `! $context['has_js'] && ! $context['has_fbp']` sur des milliers de `GET /?add-to-cart=` distincts (l'anti-doublon 10 min étant par `product_id:variation_id`).
+3. **User-Agents bots / headless / scrapers hors regex `v2.2.1`** : templates `Mozilla/4.0`, scrapers déguisés `Mozilla/5.0 (compatible; CustomTool/1.0)` sans moteur `AppleWebKit|Gecko|Trident|Presto`, automatisation (`Playwright`, `Puppeteer`, `Selenium`, `WebDriver`, `Cypress`, `Electron/`, `Apify`, `Scrapfly`, `DataForSEO`, `Screaming Frog`, `WhatsApp/` preview, `CFNetwork/`, `Dalvik/`...) et fuite Client Hints `Sec-CH-UA: "HeadlessChrome"`.
+4. **Conflit potentiel WP Rocket *Delay JS*** : `wfbt_js=1` partageait le même `<script>` inline que `fbevents.js`, susceptible d'être différé jusqu'à la première interaction.
+
+### Verrous Mis en Place (`public/class-wfbt-public.php`) :
+- **Isolation `wfbt_js=1`** : balise `<script type="text/javascript" data-nowprocket data-no-optimize="1" data-cfasync="false">` dédiée en amont du Pixel principal.
+- **Détection bot/headless durcie (`Public_Handler::is_bot_request`)** : rejet UA vide/`< 24` car., fuite `HTTP_SEC_CH_UA`, préfixe hors `Mozilla/5.0`/`Opera/`, absence de moteur `AppleWebKit|Gecko|Trident|Presto` sur `Mozilla/5.0`, et regex étendue bots/headless/HTTP clients — en préservant 100 % des navigateurs mobiles et in-app (`Instagram`, `FB_IAB`/`FBAN`, `Pinterest`, `TikTok`, `LinkedInApp`). `get_add_to_cart_skip_reason()` exclut en plus `HEAD`/`OPTIONS` (`head_request`) et `Sec-Purpose`/`Purpose` `prefetch|preview|prerender` (`prefetch`).
+- **Garde-fou `GET` direct CAPI (`Public_Handler::get_direct_get_capi_block_reason`)** : appelé en tête de `maybe_send_add_to_cart_capi()` (avant génération `_fbp` et Action Scheduler) uniquement lorsque `'GET' === $context['method']` (les ajouts `POST` et AJAX `POST` ne sont jamais affectés, même si l'URL conserve un `?add-to-cart=` résiduel) :
+  1. `missing_referer` / `external_referer` : `is_internal_referer()` exige un `Referer` HTTP(S) dont l'hôte normalisé (sans `www.`) correspond à `home_url()` ou `site_url()` (extensible via `wfbt_internal_referer_hosts`).
+  2. `sec_fetch_site_none` / `sec_fetch_site_cross-site` : bloque les navigations directes/cross-site même avec `Referer` injecté.
+  3. `missing_js_signal` : exige `wfbt_js=1` acquis sur la page interne référente.
+  4. Filtre d'extension : `wfbt_direct_get_add_to_cart_capi_block_reason`.

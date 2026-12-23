@@ -71,15 +71,19 @@ class Public_Handler {
 		$matching_data = self::get_advanced_matching_data();
 		?>
 		<!-- Meta Pixel Code by Woo FB Tracking Server-Side (SOYOO) -->
-		<script type="text/javascript">
+		<script type="text/javascript" data-nowprocket data-no-optimize="1" data-cfasync="false">
 		(function() {
 			// Technical "real browser" flag (no identifier) checked server-side before any CAPI AddToCart.
+			// Isolated from the main Pixel script so WP Rocket Delay JS never postpones it.
 			try {
 				if (document.cookie.indexOf('wfbt_js=1') === -1) {
 					document.cookie = 'wfbt_js=1; path=/; max-age=86400; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
 				}
 			} catch(e) {}
-
+		})();
+		</script>
+		<script type="text/javascript">
+		(function() {
 			var wfbt_pixel_id = <?php echo wp_json_encode( esc_attr( $pixel_id ) ); ?>;
 			var wfbt_respect_consent = <?php echo wp_json_encode( 'yes' === $respect_consent ); ?>;
 			var wfbt_concord_prefix = <?php echo wp_json_encode( $concord_cookie_name ); ?>;
@@ -672,6 +676,27 @@ class Public_Handler {
 	}
 
 	/**
+	 * Collect browser prefetch / preview / prerender headers if present.
+	 *
+	 * @return string
+	 */
+	private static function get_request_purpose() {
+		$headers = array(
+			'HTTP_SEC_PURPOSE',
+			'HTTP_PURPOSE',
+			'HTTP_X_PURPOSE',
+			'HTTP_X_MOZ',
+		);
+		$values  = array();
+		foreach ( $headers as $header ) {
+			if ( ! empty( $_SERVER[ $header ] ) ) {
+				$values[] = strtolower( sanitize_text_field( wp_unslash( $_SERVER[ $header ] ) ) );
+			}
+		}
+		return implode( ',', $values );
+	}
+
+	/**
 	 * Snapshot of the current request used to qualify server-side events.
 	 *
 	 * @return array
@@ -688,15 +713,18 @@ class Public_Handler {
 		}
 
 		return array(
-			'method'      => isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_key( $_SERVER['REQUEST_METHOD'] ) ) : 'CLI',
-			'type'        => $type,
-			'get_atc'     => isset( $_GET['add-to-cart'] ),
-			'user_agent'  => isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '',
-			'referer'     => isset( $_SERVER['HTTP_REFERER'] ) ? esc_url_raw( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : '',
-			'has_fbp'     => ! empty( $_COOKIE['_fbp'] ),
-			'has_js'      => ! empty( $_COOKIE['wfbt_js'] ),
-			'has_consent' => isset( $_COOKIE['woo_gads_consent'] ),
-			'consent'     => self::detect_consent_php(),
+			'method'         => isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_key( $_SERVER['REQUEST_METHOD'] ) ) : 'CLI',
+			'type'           => $type,
+			'get_atc'        => isset( $_GET['add-to-cart'] ),
+			'user_agent'     => isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '',
+			'sec_ch_ua'      => isset( $_SERVER['HTTP_SEC_CH_UA'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_SEC_CH_UA'] ) ) : '',
+			'sec_fetch_site' => isset( $_SERVER['HTTP_SEC_FETCH_SITE'] ) ? strtolower( sanitize_text_field( wp_unslash( $_SERVER['HTTP_SEC_FETCH_SITE'] ) ) ) : '',
+			'purpose'        => self::get_request_purpose(),
+			'referer'        => isset( $_SERVER['HTTP_REFERER'] ) ? esc_url_raw( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : '',
+			'has_fbp'        => ! empty( $_COOKIE['_fbp'] ),
+			'has_js'         => ! empty( $_COOKIE['wfbt_js'] ),
+			'has_consent'    => isset( $_COOKIE['woo_gads_consent'] ),
+			'consent'        => self::detect_consent_php(),
 		);
 	}
 
@@ -708,10 +736,11 @@ class Public_Handler {
 	 */
 	private static function format_request_context( $context ) {
 		return sprintf(
-			'method=%s type=%s get_atc=%s consent=%s fbp=%s wfbt_js=%s woo_gads_consent=%s referer=%s ua=%s',
+			'method=%s type=%s get_atc=%s sec_fetch_site=%s consent=%s fbp=%s wfbt_js=%s woo_gads_consent=%s referer=%s ua=%s',
 			$context['method'],
 			$context['type'],
 			$context['get_atc'] ? 'yes' : 'no',
+			! empty( $context['sec_fetch_site'] ) ? $context['sec_fetch_site'] : '-',
 			$context['consent'],
 			$context['has_fbp'] ? 'yes' : 'no',
 			$context['has_js'] ? 'yes' : 'no',
@@ -722,21 +751,145 @@ class Public_Handler {
 	}
 
 	/**
-	 * Detect crawlers, link previews and HTTP clients from the User-Agent.
+	 * Detect crawlers, headless browsers, scrapers, link previews and HTTP clients
+	 * from the User-Agent (and Client Hints when evaluating the active request).
 	 * Extend the list with the `wfbt_is_bot_request` filter.
 	 *
-	 * @param string $user_agent User-Agent header.
+	 * @param string|null $user_agent User-Agent header.
 	 * @return bool
 	 */
 	public static function is_bot_request( $user_agent = null ) {
+		$current_ua             = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
+		$inspect_server_headers = ( null === $user_agent || trim( (string) $user_agent ) === trim( $current_ua ) );
+
 		if ( null === $user_agent ) {
-			$user_agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) : '';
+			$user_agent = $current_ua;
 		}
 
-		$is_bot = '' === trim( (string) $user_agent )
-			|| (bool) preg_match( '/bot|crawl|spider|slurp|facebookexternalhit|facebookcatalog|meta-externalagent|adsbot|google-inspectiontool|storebot|googleother|mediapartners|bingpreview|lighthouse|pagespeed|headlesschrome|phantomjs|curl|wget|python|httpclient|okhttp|go-http|java\/|libwww|scrapy|axios|node-fetch|guzzle|wordpress\//i', $user_agent );
+		$ua = trim( (string) $user_agent );
+
+		$is_bot = false;
+
+		if ( '' === $ua || strlen( $ua ) < 24 ) {
+			$is_bot = true;
+		} elseif ( $inspect_server_headers && ! empty( $_SERVER['HTTP_SEC_CH_UA'] ) ) {
+			$sec_ch_ua = sanitize_text_field( wp_unslash( $_SERVER['HTTP_SEC_CH_UA'] ) );
+			if ( (bool) preg_match( '/headlesschrome|phantomjs|playwright|puppeteer/i', $sec_ch_ua ) ) {
+				$is_bot = true;
+			}
+		}
+
+		if ( ! $is_bot && ! preg_match( '/^(?:Mozilla\/5\.0\b|Opera\/)/i', $ua ) ) {
+			// Real consumer browsers and in-app WebViews (FB/IG/Pinterest/TikTok/Safari/Chrome/Firefox)
+			// always start with Mozilla/5.0 (or legacy Opera/). Rejects Mozilla/4.0 scraper templates,
+			// WhatsApp/2.x link previews, CFNetwork/, Dalvik/, curl, Python, Go, PHP, etc.
+			$is_bot = true;
+		}
+
+		if ( ! $is_bot && 0 === stripos( $ua, 'Mozilla/5.0' ) && ! preg_match( '/AppleWebKit|Gecko|Trident|Presto/i', $ua ) ) {
+			// Disguised custom scrapers like "Mozilla/5.0 (compatible; CustomTool/1.0)" lack a browser engine.
+			$is_bot = true;
+		}
+
+		if ( ! $is_bot ) {
+			$is_bot = (bool) preg_match(
+				'/bot|crawl|spider|slurp|archiver|facebookexternalhit|facebookcatalog|meta-externalagent|adsbot|google-inspectiontool|storebot|googleother|mediapartners|bingpreview|slack-imgproxy|yandex\.com\/bots|lighthouse|pagespeed|gtmetrix|webpagetest|pingdom|uptimerobot|statuscake|site24x7|freshping|betterstack|hetrixtools|datadog|newrelic|checkly|headless|phantomjs|slimerjs|casperjs|jsdom|puppeteer|playwright|selenium|webdriver|cypress|electron\/|wkhtmlto|httrack|webcopier|teleport|apify|scrapingbee|scrapfly|brightdata|zyte|crawlera|zenrows|scraperapi|browserless|screaming\s*frog|sitebulb|deepcrawl|oncrawl|ahrefs|semrush|mj12|dotbot|rogerbot|sistrix|serpstat|dataforseo|barkrowler|censys|shodan|zgrab|masscan|nmap|nikto|sqlmap|wpscan|nuclei|acunetix|nessus|curl|wget|aria2|httpie|python|aiohttp|httpx|mechanize|pycurl|httpclient|okhttp|go-http|colly|java\/|libwww|lwp-|scrapy|axios|node-fetch|undici|superagent|guzzle|typhoeus|faraday|restsharp|postmanruntime|insomnia\/|wordpress\/|cfnetwork\/|dalvik\//i',
+				$ua
+			);
+		}
 
 		return (bool) apply_filters( 'wfbt_is_bot_request', $is_bot, $user_agent );
+	}
+
+	/**
+	 * Normalize a hostname for safe internal-referer comparison (lowercase, no trailing dot, no www.).
+	 *
+	 * @param string $host Raw hostname.
+	 * @return string
+	 */
+	private static function normalize_host( $host ) {
+		$host = strtolower( trim( (string) $host ) );
+		$host = rtrim( $host, '.' );
+		if ( 0 === strpos( $host, 'www.' ) ) {
+			$host = substr( $host, 4 );
+		}
+		return $host;
+	}
+
+	/**
+	 * Validate that an HTTP Referer belongs to this store's own domain (home_url / site_url).
+	 *
+	 * @param string $referer Raw Referer URL.
+	 * @return bool
+	 */
+	public static function is_internal_referer( $referer ) {
+		$referer = trim( (string) $referer );
+		if ( '' === $referer ) {
+			return false;
+		}
+
+		$parsed = wp_parse_url( $referer );
+		if ( ! is_array( $parsed ) || empty( $parsed['scheme'] ) || empty( $parsed['host'] ) ) {
+			return false;
+		}
+
+		$scheme = strtolower( (string) $parsed['scheme'] );
+		if ( 'http' !== $scheme && 'https' !== $scheme ) {
+			return false;
+		}
+
+		$ref_host = self::normalize_host( $parsed['host'] );
+		if ( '' === $ref_host ) {
+			return false;
+		}
+
+		$allowed_hosts = array_filter(
+			array_unique(
+				array(
+					self::normalize_host( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ),
+					self::normalize_host( (string) wp_parse_url( site_url(), PHP_URL_HOST ) ),
+				)
+			)
+		);
+		$allowed_hosts = (array) apply_filters( 'wfbt_internal_referer_hosts', $allowed_hosts );
+		$allowed_hosts = array_values( array_filter( array_map( array( __CLASS__, 'normalize_host' ), $allowed_hosts ) ) );
+
+		return in_array( $ref_host, $allowed_hosts, true );
+	}
+
+	/**
+	 * Evaluate whether a direct HTTP GET add-to-cart request (e.g. GET /?add-to-cart=ID)
+	 * must be blocked from sending a server-side CAPI AddToCart event.
+	 *
+	 * Only applies to HTTP GET requests. Classic form POSTs, wc-ajax POSTs and Store API POSTs
+	 * are unaffected even if the current page URL retains a ?add-to-cart= query parameter.
+	 *
+	 * @param array $context      Request context.
+	 * @param int   $product_id   Product ID.
+	 * @param int   $variation_id Variation ID.
+	 * @return string Empty string if allowed, or machine-readable block reason.
+	 */
+	public static function get_direct_get_capi_block_reason( $context, $product_id = 0, $variation_id = 0 ) {
+		$reason = '';
+		$method = isset( $context['method'] ) ? strtoupper( (string) $context['method'] ) : '';
+
+		if ( 'GET' === $method ) {
+			$referer        = isset( $context['referer'] ) ? (string) $context['referer'] : '';
+			$sec_fetch_site = isset( $context['sec_fetch_site'] ) ? strtolower( (string) $context['sec_fetch_site'] ) : '';
+			$has_js         = ! empty( $context['has_js'] );
+
+			if ( '' === trim( $referer ) ) {
+				$reason = 'missing_referer';
+			} elseif ( ! self::is_internal_referer( $referer ) ) {
+				$reason = 'external_referer';
+			} elseif ( '' !== $sec_fetch_site && in_array( $sec_fetch_site, array( 'none', 'cross-site' ), true ) ) {
+				$reason = 'sec_fetch_site_' . $sec_fetch_site;
+			} elseif ( ! $has_js ) {
+				$reason = 'missing_js_signal';
+			}
+		}
+
+		return (string) apply_filters( 'wfbt_direct_get_add_to_cart_capi_block_reason', $reason, $context, $product_id, $variation_id );
 	}
 
 	/**
@@ -756,6 +909,10 @@ class Public_Handler {
 			$reason = 'cron';
 		} elseif ( defined( 'WP_CLI' ) && WP_CLI ) {
 			$reason = 'wp_cli';
+		} elseif ( 'HEAD' === $context['method'] || 'OPTIONS' === $context['method'] ) {
+			$reason = 'head_request';
+		} elseif ( ! empty( $context['purpose'] ) && (bool) preg_match( '/prefetch|preview|prerender/i', $context['purpose'] ) ) {
+			$reason = 'prefetch';
 		} elseif ( 'rest' === $context['type'] ) {
 			$reason = 'rest_api';
 		} elseif ( is_admin() && 'ajax' !== $context['type'] ) {
@@ -784,7 +941,29 @@ class Public_Handler {
 			return;
 		}
 
+		$context  = ! empty( $context ) ? $context : self::get_request_context();
 		$event_id = $event['options']['eventID'];
+
+		// Defense in depth: never send CAPI AddToCart for a suspect bot / headless User-Agent.
+		if ( self::is_bot_request( isset( $context['user_agent'] ) ? $context['user_agent'] : null ) ) {
+			Logger::log( sprintf( 'AddToCart CAPI (%s): not sent — suspect bot/headless User-Agent.', $event_id ) );
+			return;
+		}
+
+		// Anti-scraper guard: block direct HTTP GET add-to-cart waves (?add-to-cart=) lacking a valid
+		// internal Referer, consistent Sec-Fetch-Site metadata, or real browser JS signal (wfbt_js).
+		$direct_get_block = self::get_direct_get_capi_block_reason( $context, $product_id, $variation_id );
+		if ( '' !== $direct_get_block ) {
+			Logger::log(
+				sprintf(
+					'AddToCart CAPI (%s): not sent — direct GET add-to-cart blocked (%s, referer: %s).',
+					$event_id,
+					$direct_get_block,
+					! empty( $context['referer'] ) ? $context['referer'] : '-'
+				)
+			);
+			return;
+		}
 
 		// Consent: only an explicit refusal cancels the event. 'unknown' (banner ignored or closed)
 		// is sent on purpose (agency decision, stricter than the browser Pixel). Bots are already
