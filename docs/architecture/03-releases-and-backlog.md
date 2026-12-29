@@ -4,10 +4,11 @@
 
 ---
 
-## 1. Suivi & Backlog (au 23/12/2026)
+## 1. Suivi & Backlog (au 29/12/2026)
 
 | Sujet | État | Action |
 | :--- | :--- | :--- |
+| Release v2.3.4 (Correctif wrapper `window.fbq` : délégation vers `window.fbq.callMethod` post-chargement AJAX + alignement `window.fbq.push` / `window._fbq` + journalisation appels tableau) | Publiée le 29/12/2026 | Mettre à jour via PUC sur l'ensemble du parc client + purger les caches ; contrôler en navigateur que les `AddToCart` AJAX et `Lead` modales émettent bien vers `https://www.facebook.com/tr/` avec `window.fbq.queue.length === 0` |
 | Release v2.3.3 (Garde-fou anti-scrapers CAPI `AddToCart` sur `GET ?add-to-cart=` sans `Referer` interne valide / `Sec-Fetch-Site` / `wfbt_js`, détection bot/headless étendue + `Sec-CH-UA` + `HEAD`/prefetch, isolation `data-nowprocket` de `wfbt_js`) | Publiée le 23/12/2026 | Mise à jour en 1 clic via PUC sur `kidshow.fr` + purge cache, puis contrôle logs `wfbt-server-side` et ratio ATC/IC sur 7 jours ; ajouter `Disallow: /*add-to-cart=*` dans `robots.txt` de `kidshow.fr` en défense complémentaire |
 | Modularisation de `AGENTS.md` (`<= 14 Ko` en pyramide inversée) et déport sans perte dans `docs/architecture/*.md` (`<= 40 Ko/fichier`) | Publiée le 25/11/2026 | Maintenir `AGENTS.md <= 14 000` octets et consigner tout nouveau retour d'expérience détaillé dans `docs/architecture/` |
 | Release v2.3.2 (Protection stricte contre le préfixe `wfbt_concord_cookie_name` vide en JS/PHP 8 + exclusion cookies internes + normalisation téléphonique E.164 ARCEP Océan Indien / DOM / Métropole et rejet `''` des numéros invalides/`08`) | Publiée le 24/11/2026 | Mise à jour en 1 clic sur `jardin-naturel.re` + déploiement progressif via PUC sur l'ensemble du parc SOYOO |

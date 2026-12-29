@@ -31,17 +31,17 @@ Ce workflow met à jour les numéros de version, crée un commit, pousse vers Gi
 // turbo
 11. Pousser le tag vers GitHub (`git push origin v[VERSION]`)
 
-12. Créer le package zip de release `woo-meta-tracking-server-side.zip` avec Python (standardisation des slashs `/` sous Linux et dossier racine `woo-fb-tracking-server-side`) :
+12. Créer le package zip de release `woo-fb-tracking-server-side.zip` avec Python (standardisation des slashs `/` sous Linux et dossier racine `woo-fb-tracking-server-side`) :
     ```powershell
-    python -c "import zipfile, pathlib; p = pathlib.Path('.'); z = zipfile.ZipFile('woo-meta-tracking-server-side.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f, 'woo-fb-tracking-server-side/' + f.relative_to(p).as_posix()) for f in p.rglob('*') if f.is_file() and not any(f.parts[0].startswith(x) for x in ['.git', '.agent']) and not f.name.endswith('.zip')]; z.close()"
+    python -c "import os, zipfile, pathlib; p = pathlib.Path('.'); ex_d = {'.git', '.github', '.agent', '.agents', '.vscode', '.idea', 'docs', 'tests', 'bin', 'node_modules', '__pycache__'}; ex_f = {'.gitignore', '.gitattributes', '.DS_Store', 'Thumbs.db', 'AGENTS.md', 'CLAUDE.md', 'ROADMAP.md', 'CONTEXT.md', 'PROJECT_CONTEXT.md'}; z = zipfile.ZipFile('woo-fb-tracking-server-side.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(pathlib.Path(r)/f, 'woo-fb-tracking-server-side/' + (pathlib.Path(r)/f).relative_to(p).as_posix()) for r, ds, fs in os.walk(p) if not ds.__setitem__(slice(None), [d for d in ds if d not in ex_d]) for f in fs if f not in ex_f and not f.endswith('.zip')]; z.close()"
     ```
     `as_posix()` évite l'antislash qui casse l'échappement sous le Bash Git. En cas d'échec d'échappement, écrire ce script dans un fichier `.py` du dossier scratch. Vérifier ensuite qu'aucune entrée de l'archive ne contient d'antislash et que `woo-fb-tracking-server-side/woo-fb-tracking-server-side.php` est présent.
 
 13. Publier la release sur GitHub avec l'outil GitHub CLI (`gh`) :
     ```bash
-    gh release create v[VERSION] "woo-meta-tracking-server-side.zip" --title "v[VERSION]" --notes-file "<scratch>/release-notes-[VERSION].md"
+    gh release create v[VERSION] "woo-fb-tracking-server-side.zip" --title "v[VERSION]" --notes-file "<scratch>/release-notes-[VERSION].md"
     ```
     Puis supprimer le zip local temporaire :
     ```powershell
-    Remove-Item -Force ".\woo-meta-tracking-server-side.zip" -ErrorAction SilentlyContinue
+    Remove-Item -Force ".\woo-fb-tracking-server-side.zip" -ErrorAction SilentlyContinue
     ```

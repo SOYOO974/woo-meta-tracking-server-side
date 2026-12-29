@@ -4,7 +4,7 @@ Tags: woocommerce, meta, facebook, pixel, capi, server-side, tracking, conversio
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 2.3.3
+Stable tag: 2.3.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -28,6 +28,10 @@ Ce plugin transforme le suivi e-commerce WooCommerce pour Meta en une architectu
 3. Rendez-vous dans **WooCommerce > Meta Tracking** pour renseigner votre Pixel ID et votre Jeton d'accès CAPI.
 
 == Changelog ==
+
+= 2.3.4 =
+* **Correctif wrapper `window.fbq` pour les événements AJAX post-chargement (`fbevents.js`)** : dans `initMetaPixel()`, le wrapper d'instrumentation délègue désormais vers `window.fbq.callMethod.apply(window.fbq, arguments)` dès que `typeof window.fbq.callMethod === 'function'`, avec repli sur `_orig_fbq.apply(this, arguments)` uniquement tant que `fbevents.js` n'est pas encore initialisé. Débloque l'envoi navigateur vers `https://www.facebook.com/tr/` de tous les événements `fbq('track', ...)` déclenchés en AJAX après le chargement initial (`AddToCart` AJAX WooCommerce, `Lead` sur modales de devis, événements personnalisés), qui restaient auparavant empilés dans `queue` alors que `window.wfbtEventsLog` les enregistrait comme envoyés.
+* **Alignement `window.fbq.push` / `window._fbq` et journalisation des appels tableau** : réassignation de `window.fbq.push = window.fbq` et `window._fbq = window.fbq` après la copie des propriétés propres de `_orig_fbq`, assurant la prise en charge de la syntaxe `_fbq.push(...)` et supprimant l'avertissement interne `CONFLICTING_VERSIONS` de `fbevents.js`. Prise en charge propre dans `window.wfbtEventsLog` des appels legacy passant un tableau en 1er argument.
 
 = 2.3.3 =
 * **Garde-fou anti-scrapers CAPI `AddToCart` sur requêtes HTTP `GET` directes (`?add-to-cart=`)** : tout ajout au panier déclenché via HTTP `GET` direct est désormais bloqué côté CAPI s'il ne présente pas à la fois un `Referer` interne valide (même domaine que `home_url()` / `site_url()`, extensible via `wfbt_internal_referer_hosts`), une métadonnée `Sec-Fetch-Site` cohérente (rejet de `none` et `cross-site` utilisés par `page.goto()` headless) et le cookie technique d'exécution JS `wfbt_js=1` (empêchant un crawler HTTP sans JS de réutiliser un `_fbp` généré côté serveur). Les ajouts `POST` (formulaires produits, `wc-ajax=add_to_cart`, Store API) et les clics humains internes ne sont pas impactés. Filtre d'extension `wfbt_direct_get_add_to_cart_capi_block_reason`.

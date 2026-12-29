@@ -1,4 +1,4 @@
-# Décisions Architecturales, Pièges Résolus & Autopsies Terrain (§A à §P)
+# Décisions Architecturales, Pièges Résolus & Autopsies Terrain (§A à §Q)
 
 > Référence détaillée rattachée à [`AGENTS.md`](../../AGENTS.md). Conserve sans aucune perte l'intégralité des décisions d'ingénierie, des garde-fous CAPI/RGPD/HPOS/ARCEP et des retours d'expérience clients (`comptoirdecambaie.re`, `kidshow.fr`, `jardin-naturel.re`, `conforama.re`).
 
@@ -202,3 +202,19 @@ Constat `kidshow.fr` (déc. 2026) : **35 146 événements `AddToCart`** sur 30 j
   2. `sec_fetch_site_none` / `sec_fetch_site_cross-site` : bloque les navigations directes/cross-site même avec `Referer` injecté.
   3. `missing_js_signal` : exige `wfbt_js=1` acquis sur la page interne référente.
   4. Filtre d'extension : `wfbt_direct_get_add_to_cart_capi_block_reason`.
+
+## Q. Délégation du Wrapper `window.fbq` vers `callMethod` sur Événements AJAX Post-Chargement (v2.3.4)
+
+Constat terrain (déc. 2026) : les événements émis au chargement initial (`PageView`, `ViewContent`, `InitiateCheckout`, `Purchase`) arrivaient bien dans Meta Events Manager, tandis que tous les événements `fbq('track', ...)` déclenchés en AJAX après le chargement complet de la page (`AddToCart` AJAX WooCommerce, `Lead` sur modales de devis, événements personnalisés) n'émettaient aucune requête vers `https://www.facebook.com/tr/` bien que `window.wfbtEventsLog` les enregistre comme envoyés.
+
+### Cause racine dans `public/class-wfbt-public.php` (`initMetaPixel`) :
+1. Le snippet officiel Meta crée le stub `n = window.fbq` (`n.queue = []`, `n.push = n`, `window._fbq = n`) puis charge `https://connect.facebook.net/en_US/fbevents.js` en asynchrone.
+2. Le wrapper d'instrumentation sauvegardait `var _orig_fbq = window.fbq;`, remplaçait `window.fbq`, mais terminait systématiquement par `return _orig_fbq.apply(this, arguments);`, copiait `_orig_fbq.push` (pointant sur `_orig_fbq`) sur `window.fbq.push` et laissait `window._fbq` pointer sur `_orig_fbq`.
+3. À l'initialisation asynchrone de `fbevents.js`, `mt(e.fbq)` attache `callMethod` (`ze`) sur `window.fbq` (le wrapper) et **non** sur `_orig_fbq` (`n`), puis `ut()` draine une seule fois `window.fbq.queue` (expliquant pourquoi seuls les événements poussés avant la fin du chargement partaient).
+4. Comme `window.fbq !== window._fbq`, `fbevents.js` émettait également un diagnostic interne `CONFLICTING_VERSIONS`.
+5. Tout appel post-chargement (`window.fbq('track', ...)` ou `_fbq.push(...)`) retombait dans `_orig_fbq` où `n.callMethod` reste `undefined`, empilant définitivement l'événement dans `n.queue` (`window.fbq.queue.length > 0`) sans aucun envoi réseau.
+
+### Correctif & Invariant (`public/class-wfbt-public.php`) :
+- Journalisation compatible avec les appels tableau legacy (`fbq.push(['track', ...])`) via `logArgs`.
+- Délégation directe dès que `fbevents.js` est prêt : `if (typeof window.fbq.callMethod === 'function') { return window.fbq.callMethod.apply(window.fbq, arguments); }`, avec repli `return _orig_fbq.apply(this, arguments);` uniquement pendant la fenêtre pré-initialisation.
+- Après copie des propriétés propres de `_orig_fbq` (`Object.prototype.hasOwnProperty.call`), réalignement obligatoire `window.fbq.push = window.fbq;` et `window._fbq = window.fbq;`.

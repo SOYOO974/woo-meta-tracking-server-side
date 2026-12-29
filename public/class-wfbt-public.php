@@ -201,35 +201,41 @@ class Public_Handler {
 				var _orig_fbq = window.fbq;
 				window.fbq = function() {
 					var args = Array.prototype.slice.call(arguments);
-					if (args.length) {
+					var logArgs = (args.length === 1 && Object.prototype.toString.call(args[0]) === '[object Array]') ? args[0] : args;
+					if (logArgs.length) {
 						var resolvedSource = null;
-						if (args[3] && args[3]._wfbt_source) {
-							resolvedSource = args[3]._wfbt_source;
-						} else if (args[2] && args[2]._wfbt_source) {
-							resolvedSource = args[2]._wfbt_source;
+						if (logArgs[3] && logArgs[3]._wfbt_source) {
+							resolvedSource = logArgs[3]._wfbt_source;
+						} else if (logArgs[2] && logArgs[2]._wfbt_source) {
+							resolvedSource = logArgs[2]._wfbt_source;
 						} else if (window._wfbtLastAtcSource) {
 							resolvedSource = window._wfbtLastAtcSource;
 						}
 
 						window.wfbtEventsLog.push({
 							time: new Date().toLocaleTimeString(),
-							action: args[0],
-							name: args[1],
-							params: args[2] || null,
-							options: args[3] || null,
+							action: logArgs[0],
+							name: logArgs[1],
+							params: logArgs[2] || null,
+							options: logArgs[3] || null,
 							source: resolvedSource
 						});
 						if (typeof window.wfbtUpdateDebugBar === 'function') {
 							window.wfbtUpdateDebugBar();
 						}
 					}
+					if (typeof window.fbq.callMethod === 'function') {
+						return window.fbq.callMethod.apply(window.fbq, arguments);
+					}
 					return _orig_fbq.apply(this, arguments);
 				};
 				for (var prop in _orig_fbq) {
-					if (_orig_fbq.hasOwnProperty(prop)) {
+					if (Object.prototype.hasOwnProperty.call(_orig_fbq, prop)) {
 						window.fbq[prop] = _orig_fbq[prop];
 					}
 				}
+				window.fbq.push = window.fbq;
+				window._fbq = window.fbq;
 
 				// Advanced Matching: SHA-256 hashed identifiers (checkout & thank-you pages only)
 				if (wfbt_matching && Object.keys(wfbt_matching).length) {

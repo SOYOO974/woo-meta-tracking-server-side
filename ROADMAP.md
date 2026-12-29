@@ -1,12 +1,13 @@
 # ROADMAP — Woo FB Tracking Server-Side
 
-> Feuille de route produit de l'extension publique `SOYOO974/woo-meta-tracking-server-side` (version actuelle : `v2.3.3`).
+> Feuille de route produit de l'extension publique `SOYOO974/woo-meta-tracking-server-side` (version actuelle : `v2.3.4`).
 > Pour l'historique détaillé des releases et la procédure de publication PUC v5.6, voir [`docs/architecture/03-releases-and-backlog.md`](docs/architecture/03-releases-and-backlog.md).
 
 ---
 
 ## 1. Prochaines Releases & Corrections
 
+- [x] **v2.3.4** — Délégation du wrapper `window.fbq` vers `window.fbq.callMethod` dès initialisation de `fbevents.js`, alignement `window.fbq.push` / `window._fbq` (zéro `CONFLICTING_VERSIONS`) et journalisation des appels tableau legacy : débloque l'envoi navigateur (`https://www.facebook.com/tr/`) de tous les événements AJAX post-chargement (`AddToCart`, `Lead` modales).
 - [x] **v2.3.3** — Garde-fou anti-scrapers sur CAPI `AddToCart` (`GET ?add-to-cart=` sans `Referer` interne valide, `Sec-Fetch-Site: none|cross-site` ou cookie JS `wfbt_js=1`), détection étendue bots/headless/Client Hints `Sec-CH-UA` + `HEAD`/prefetch et isolation `data-nowprocket` de `wfbt_js`.
 - [x] **v2.3.2** — Protection stricte contre le préfixe `wfbt_concord_cookie_name` vide en JS/PHP 8, exclusion des cookies internes et normalisation téléphonique E.164 ARCEP Océan Indien / DOM / Métropole (rejet `''` des `08` et numéros invalides).
 - [x] **v2.3.1** — Alignement de `Meta_Api::get_customer_type()` sur `wc_get_is_paid_statuses()` pour les statuts logistiques personnalisés post-paiement.
